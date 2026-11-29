@@ -1,7 +1,8 @@
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const displayNumber = (value) => value == null || value === "" ? NaN : Number(value);
 const money = (value) => {
-  const n = Number(value);
+  const n = displayNumber(value);
   return Number.isFinite(n)
     ? new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(n)
     : "—";
@@ -12,13 +13,23 @@ const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
 const safeHref = (value) => (/^https:\/\//i.test(String(value || "")) ? String(value) : null);
 
 const POSTAL = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](?:\d[ABCEGHJ-NPRSTV-Z]\d)?$/;
+function loadWatchlist() {
+  try {
+    const stored = JSON.parse(localStorage.getItem("dr_watch") || "[]");
+    return Array.isArray(stored) ? stored.filter((item) => typeof item?.item_id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+const pendingWatches = new Set();
+let watchRead = 0;
 const state = {
   postal: localStorage.getItem("dr_postal") || "",
   query: "",
   data: null,
   filter: "all",
   openGroup: null,
-  watch: JSON.parse(localStorage.getItem("dr_watch") || "[]"),
+  watch: loadWatchlist(),
   device: localStorage.getItem("dr_device") || crypto.randomUUID(),
 };
 localStorage.setItem("dr_device", state.device);
@@ -110,6 +121,7 @@ function flatten(data) {
 }
 
 function render() {
+  if (!state.data) return;
   const rows = flatten(state.data);
   const visible = rows.filter(({ offer }) => {
     if (state.filter === "flyer") return offer.source === "flipp";
@@ -271,7 +283,7 @@ function drawChart(points, summary) {
       <text x="${pad}" y="${h - 3}">${esc(new Date(usable[0].observed_at).toLocaleDateString("en-CA"))}</text>
       <text x="${w - pad}" y="${h - 3}" text-anchor="end">${esc(new Date(usable.at(-1).observed_at).toLocaleDateString("en-CA"))}</text>
     </svg>`;
-  const change = Number(summary?.change_percent);
+  const change = displayNumber(summary?.change_percent);
   els.stats.innerHTML = `
     <div><dt>Lowest seen</dt><dd>${money(summary?.lowest)}</dd></div>
     <div><dt>Typical</dt><dd>${money(summary?.median)}</dd></div>
@@ -280,13 +292,9 @@ function drawChart(points, summary) {
 }
 
 async function toggleWatch(itemId, name) {
-  const existing = state.watch.find((w) => w.item_id === itemId);
-  const before = state.watch.slice();
-  if (existing) {
-    state.watch = state.watch.filter((w) => w.item_id !== itemId);
-  } else {
-    state.watch.push({ item_id: itemId, name });
-  }
+  if (pendingWatches.has(itemId)) return;
+  const existing = state.watch.some((item) => item.item_id === itemId);
+  pendingWatches.add(itemId);
   try {
     const response = existing
       ? await fetch(`/v1/watchlist/${encodeURIComponent(itemId)}?device_id=${encodeURIComponent(state.device)}`, { method: "DELETE" })
@@ -298,16 +306,21 @@ async function toggleWatch(itemId, name) {
       const body = await response.json().catch(() => ({}));
       throw new Error(typeof body.detail === "string" ? body.detail : "The watchlist could not be updated.");
     }
+    state.watch = existing
+      ? state.watch.filter((item) => item.item_id !== itemId)
+      : [...state.watch, {item_id: itemId, name}];
+    localStorage.setItem("dr_watch", JSON.stringify(state.watch));
   } catch (error) {
-    state.watch = before;
     showError(error.message);
+  } finally {
+    pendingWatches.delete(itemId);
   }
-  localStorage.setItem("dr_watch", JSON.stringify(state.watch));
   render();
   renderWatch();
 }
 
 async function renderWatch() {
+  const read = ++watchRead;
   if (!state.watch.length) {
     els.watchList.innerHTML = `<p class="empty">Nothing on the radar yet. Tap ☆ on any product to track its price.</p>`;
     return;
@@ -320,11 +333,12 @@ async function renderWatch() {
     const response = await fetch(`/v1/watchlist?device_id=${encodeURIComponent(state.device)}&postal_code=${encodeURIComponent(state.postal)}`);
     const body = await response.json();
     if (!response.ok) throw new Error(body.detail || "Watchlist unavailable");
+    if (read !== watchRead) return;
     const items = body.items || [];
     els.watchList.innerHTML = items.length ? items.map((row) => {
       const offer = row.best_offer;
       const name = offer?.product_name || state.watch.find((w) => w.item_id === row.item_id)?.name || "Watched product";
-      const change = Number(row.summary?.change_percent);
+      const change = displayNumber(row.summary?.change_percent);
       return `<div class="watchRow">
         <div><strong>${esc(name)}</strong>
           <small>${offer ? `${esc(offer.store)} · ${money(offer.sale_price)} · ${esc(checkedAgo(offer.observed_at))}` : "No current offer in this area"}</small></div>
@@ -336,7 +350,7 @@ async function renderWatch() {
       </div>`;
     }).join("") : `<p class="empty">Watching ${state.watch.length} item(s). They will appear once a price is seen in ${esc(state.postal)}.</p>`;
   } catch (error) {
-    els.watchList.innerHTML = `<p class="empty">${esc(error.message)}</p>`;
+    if (read === watchRead) els.watchList.innerHTML = `<p class="empty">${esc(error.message)}</p>`;
   }
 }
 
