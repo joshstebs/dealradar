@@ -63,11 +63,11 @@ button, input { font: inherit; color: inherit; }
 .help, .fine { color: var(--muted); font-size: .82rem; margin-top: .7rem; }
 .formError { margin-top: .8rem; padding: .7rem .9rem; border-radius: 12px; border: 1px solid rgba(255, 122, 122, .4); background: rgba(255, 122, 122, .08); color: var(--danger); }
 
-.statusStrip { margin-top: 1rem; display: grid; gap: .5rem; }
+.statusStrip { margin-top: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .statusStrip__items { display: flex; flex-wrap: wrap; gap: 8px; }
-.srcPill { display: inline-flex; align-items: center; gap: 7px; padding: .42rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .8rem; color: var(--muted); }
+.srcPill { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; padding: .42rem .7rem; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: .8rem; color: var(--muted); }
 .srcPill b { color: var(--text); font-weight: 650; }
-.srcPill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.srcPill .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .srcPill.ok .dot { background: var(--lime); }
 .srcPill.partial .dot { background: var(--amber); }
 .srcPill.error .dot { background: var(--danger); }
