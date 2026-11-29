@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "smoke": "node scripts/ui_smoke.mjs"
+    "smoke": "node scripts/ui_smoke.mjs",
+    "test": "node --test scripts/watchlist_test.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.0.0"
